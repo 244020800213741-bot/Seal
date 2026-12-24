@@ -4,6 +4,7 @@ from pathlib import Path
 
 HISTORY = Path.home() / ".seal_desktop_history.json"
 AUDIO_FORMATS = ["mp3", "m4a", "opus", "flac", "wav"]
+BROWSERS = ["ninguno", "firefox", "edge", "chrome", "brave", "opera"]
 HEIGHTS = ["mejor", "2160", "1440", "1080", "720", "480", "360"]
 
 
@@ -13,7 +14,7 @@ def yt_dlp_cmd():
 
 
 def build_args(url, outdir, audio=False, audio_fmt="mp3", height="mejor",
-               playlist=False, subs=False, thumb=False, extra=""):
+               playlist=False, subs=False, thumb=False, extra="", cookies="ninguno"):
     a = ["--newline", "--progress-template", "download:%(progress._percent_str)s",
          "-o", os.path.join(outdir, "%(title).200B [%(id)s].%(ext)s"),
          "--yes-playlist" if playlist else "--no-playlist"]
@@ -25,6 +26,8 @@ def build_args(url, outdir, audio=False, audio_fmt="mp3", height="mejor",
         a += ["--write-subs", "--embed-subs"]
     if thumb:
         a += ["--embed-thumbnail"]
+    if cookies != "ninguno":
+        a += ["--cookies-from-browser", cookies]
     a += extra.split()
     return a + [url]
 
@@ -39,7 +42,7 @@ def run_gui():
     root = tk.Tk(); root.title("Seal para PC"); root.geometry("640x560")
     url = tk.StringVar(); out = tk.StringVar(value=str(Path.home() / "Downloads"))
     mode = tk.StringVar(value="video"); height = tk.StringVar(value="mejor")
-    afmt = tk.StringVar(value="mp3"); extra = tk.StringVar()
+    afmt = tk.StringVar(value="mp3"); cookies = tk.StringVar(value="ninguno"); extra = tk.StringVar()
     flags = {k: tk.BooleanVar() for k in ("playlist", "subs", "thumb")}
     proc = {"p": None}
 
@@ -57,7 +60,8 @@ def run_gui():
     for i, (k, t) in enumerate((("playlist", "Lista"), ("subs", "Subtítulos"), ("thumb", "Miniatura"))):
         ttk.Checkbutton(f, text=t, variable=flags[k]).grid(row=3, column=i)
     ttk.Label(f, text="Args extra").grid(row=4, column=0, sticky="w")
-    ttk.Entry(f, textvariable=extra).grid(row=4, column=1, columnspan=3, sticky="ew")
+    ttk.Entry(f, textvariable=extra).grid(row=4, column=1, columnspan=2, sticky="ew")
+    ttk.Combobox(f, textvariable=cookies, values=BROWSERS, width=8, state="readonly").grid(row=4, column=3)
     bar = ttk.Progressbar(f, maximum=100); bar.grid(row=6, column=0, columnspan=4, sticky="ew", pady=6)
     log = tk.Text(f, height=10, state="disabled"); log.grid(row=7, column=0, columnspan=4, sticky="nsew")
     ttk.Label(f, text="Historial (doble clic abre la carpeta)").grid(row=8, column=0, columnspan=4, sticky="w")
@@ -101,7 +105,7 @@ def run_gui():
         os.makedirs(out.get(), exist_ok=True); bar.config(value=0); go.config(state="disabled")
         args = build_args(url.get().strip(), out.get(), mode.get() == "audio", afmt.get(),
                           height.get(), flags["playlist"].get(), flags["subs"].get(),
-                          flags["thumb"].get(), extra.get())
+                          flags["thumb"].get(), extra.get(), cookies.get())
         threading.Thread(target=worker, args=(args,), daemon=True).start()
 
     def cancel():
@@ -117,6 +121,7 @@ def _selftest():
     assert "-x" in a and a[a.index("--audio-format") + 1] == "m4a" and a[-1] == "U"
     v = build_args("U", "d", height="720", subs=True, extra="--limit-rate 1M")
     assert "bv*[height<=720]+ba/b[height<=720]" in v and "--embed-subs" in v and "1M" in v
+    assert build_args("U", "d", cookies="firefox")[-3:-1] == ["--cookies-from-browser", "firefox"]
     assert "--no-playlist" in v and "--yes-playlist" in build_args("U", "d", playlist=True)
     assert FILE_RE.search('[Merger] Merging formats into "C:\\a b.mkv"').group(1) == "C:\\a b.mkv"
     print("ok")
